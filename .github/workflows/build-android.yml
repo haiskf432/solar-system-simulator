@@ -11,7 +11,7 @@ jobs:
   build-android:
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write
 
     steps:
       - name: Checkout repository
@@ -81,3 +81,24 @@ jobs:
           name: solar-system-simulator-android-apk
           if-no-files-found: error
           path: android/app/build/outputs/apk/debug/*.apk
+
+      - name: Upload Android APK to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          TAG=$(gh release view --json tagName -q .tagName 2>/dev/null || true)
+          if [ -z "$TAG" ]; then
+            TAG="v1.0.0"
+            if ! gh release create "$TAG" --title "$TAG" --notes "太阳系电影级实时物理模拟器 $TAG"; then
+              TAG=$(gh release view --json tagName -q .tagName)
+            fi
+          fi
+          APK_FILE=$(find android/app/build/outputs/apk/debug -maxdepth 1 -name "*.apk" | head -n 1)
+          if [ -z "$APK_FILE" ]; then
+            echo "Android APK not found." >&2
+            exit 1
+          fi
+          OUT_NAME="SolarSystemSimulator-v1.0.0-android.apk"
+          cp -f "$APK_FILE" "$OUT_NAME"
+          gh release upload "$TAG" "$OUT_NAME" --clobber
