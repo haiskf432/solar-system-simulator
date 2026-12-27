@@ -6114,14 +6114,36 @@ window.earthDebug = { earthMesh: mesh, cloudMesh, atmoMesh: atmosphereMesh, eart
                 }
             };
 
+            let _exitCinemaIdleTimer = null;
+            const showExitCinemaBtn = () => {
+                const ex = document.getElementById('btn-exit-cinema');
+                if (!ex || !state.cinemaMode) return;
+                ex.classList.remove('is-idle-hidden');
+                if (_exitCinemaIdleTimer) clearTimeout(_exitCinemaIdleTimer);
+                _exitCinemaIdleTimer = setTimeout(() => {
+                    const btn = document.getElementById('btn-exit-cinema');
+                    if (btn && state.cinemaMode) btn.classList.add('is-idle-hidden');
+                }, 2000);
+            };
+            const resetExitCinemaBtn = () => {
+                if (_exitCinemaIdleTimer) {
+                    clearTimeout(_exitCinemaIdleTimer);
+                    _exitCinemaIdleTimer = null;
+                }
+                const ex = document.getElementById('btn-exit-cinema');
+                if (ex) ex.classList.remove('is-idle-hidden');
+            };
+
             const showPureWatermark = () => {
                 const wm = document.getElementById('pure-watermark');
-                if (!wm) return;
-                wm.style.opacity = '0.82';
-                if (_pureWatermarkTimer) clearTimeout(_pureWatermarkTimer);
-                _pureWatermarkTimer = setTimeout(() => {
-                    if (wm) wm.style.opacity = '0';
-                }, 3500);
+                if (wm) {
+                    wm.style.opacity = '0.82';
+                    if (_pureWatermarkTimer) clearTimeout(_pureWatermarkTimer);
+                    _pureWatermarkTimer = setTimeout(() => {
+                        if (wm) wm.style.opacity = '0';
+                    }, 3500);
+                }
+                showExitCinemaBtn();
             };
 
             const hidePureWatermark = () => {
@@ -6131,6 +6153,7 @@ window.earthDebug = { earthMesh: mesh, cloudMesh, atmoMesh: atmosphereMesh, eart
                 }
                 const wm = document.getElementById('pure-watermark');
                 if (wm) wm.style.opacity = '0';
+                resetExitCinemaBtn();
             };
 
             const togglePureView = (forceView) => {

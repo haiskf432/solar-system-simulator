@@ -59,7 +59,18 @@
         }
 
         .ui-layer { transition: opacity 0.35s ease, transform 0.35s ease; }
-        body.cinema-mode .ui-layer { opacity: 0 !important; pointer-events: none !important; }
+        body.cinema-mode .ui-layer,
+        body.cinema-mode #labels-layer,
+        body.cinema-mode #solar-audio-panel,
+        body.cinema-mode #galactic-badge,
+        body.cinema-mode #galactic-marker,
+        body.cinema-mode #portrait-hint,
+        body.cinema-mode #file-protocol-banner,
+        body.cinema-mode #toast {
+            opacity: 0 !important;
+            visibility: hidden !important;
+            pointer-events: none !important;
+        }
 
         #telemetry-card {
             position: fixed; top: 12px; left: 12px; z-index: 20;
@@ -70,8 +81,31 @@
             display: flex; align-items: center; gap: 6px;
         }
         #btn-exit-cinema {
-            position: fixed; top: 14px; right: 14px; z-index: 35;
-            border-radius: 999px; padding: 8px 16px;
+            position: fixed;
+            top: 14px;
+            right: 16px;
+            bottom: auto;
+            left: auto;
+            width: auto;
+            height: auto;
+            z-index: 35;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 999px;
+            padding: 6px 14px;
+            font-size: 12px;
+            white-space: nowrap;
+            opacity: 0.25;
+            transition: opacity 0.35s ease, background 0.2s ease, border-color 0.2s ease;
+        }
+        #btn-exit-cinema:hover,
+        #btn-exit-cinema:focus-visible {
+            opacity: 0.92;
+        }
+        body.cinema-mode #btn-exit-cinema.is-idle-hidden {
+            opacity: 0;
+            pointer-events: none;
         }
 
         #right-panel {
