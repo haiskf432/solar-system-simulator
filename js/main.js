@@ -195,7 +195,8 @@ window.__START_SOLAR_APP__ = function () {
         const bodies = {};
         let anchorGroup, probeRig, probeNavLights = [], orbitLinesGroup, cometOrbitLine, asteroidBelt, kuiperBelt, cosmicDust, cosmicDustMat, cometObj, galaxyObjects = [];
         let probeSystem = null;
-        let starFieldPointsRef = null, asteroidDustMat = null;
+        let skyRoot = null, starFieldPointsRef = null, asteroidDustMat = null;
+        const SKY_SPHERE_RADIUS = 11500;
         const deepSpaceProbes = {};
         const PROBE_IDS = ['parker', 'jwst', 'queqiao2', 'tianwen1', 'juno'];
         const PROBE_META = {
@@ -266,9 +267,8 @@ window.__START_SOLAR_APP__ = function () {
         }
 
         function computeTightCameraFar(targetNear) {
-            const camDistOrigin = camera && camera.position ? camera.position.length() : 0;
-            // 保留天球背景 (11500) 可见，同时近景同步收紧 far 以控制 far/near 比值
-            const skySafeFar = Math.max(12000, camDistOrigin + 11800);
+            // 天球已锁定跟随相机位置（恒距 ≤ SKY_SPHERE_RADIUS 或等比缩入远裁剪面），不再叠加 camDistOrigin
+            const skySafeFar = 14500;
             return Math.min(DEFAULT_CAMERA_FAR, Math.max(skySafeFar, targetNear * 50000));
         }
 
@@ -570,8 +570,22 @@ window.__START_SOLAR_APP__ = function () {
             renderer.render(blurScene,orthoCam);
         }
 
+        function syncSkyRootToCamera() {
+            if (!skyRoot || !camera) return;
+            // 无穷远相机锁定模式：仅同步平移位置，不跟随相机旋转
+            skyRoot.position.copy(camera.position);
+            // 将星空球安全保持在当前 camera.near ~ camera.far 区间内，避免远裁剪面截断
+            const maxSafeR = Math.max(camera.near * 100, camera.far * 0.80);
+            const scale = maxSafeR < SKY_SPHERE_RADIUS ? Math.max(0.05, maxSafeR / SKY_SPHERE_RADIUS) : 1.0;
+            if (Math.abs(skyRoot.scale.x - scale) > 1e-4) {
+                skyRoot.scale.setScalar(scale);
+            }
+            skyRoot.updateMatrixWorld();
+        }
+
         function renderSolarOptics(sunUV,sunInFront,time) {
             const o=solarOptics;
+            syncSkyRootToCamera();
             updateSolarVolume(time,state.usePostProcessing && !!rtHDR);
             if(!state.usePostProcessing || !rtHDR) {
                 renderer.setRenderTarget(null); renderer.clear();
@@ -671,9 +685,15 @@ window.__START_SOLAR_APP__ = function () {
         // 3. 真实星等星空、倾斜银河暗尘带、黄道光与空间微粒
         // ====================================================================
         function createStarfield() {
+            // 无穷远背景星空容器：每帧同步 camera.position（仅平移不旋转），最先渲染且不写深度
+            skyRoot = new THREE.Group();
+            skyRoot.name = 'infinite-sky-root';
+            skyRoot.renderOrder = -1000;
+            scene.add(skyRoot);
+
             // 1. 电影级高精度银河天球：5层旋转 Domain-Warped FBM 星尘、有机 Great Rift 暗尘埃带、克制暗银灰/暖褐低饱和色调
             const skyMat = createLogDepthShaderMaterial({
-                side: THREE.BackSide, depthWrite: false,
+                side: THREE.BackSide, depthWrite: false, depthTest: false,
                 vertexShader: `varying vec3 vDir; void main(){ vDir=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
                 fragmentShader: `
                     precision highp float; varying vec3 vDir;
@@ -801,12 +821,15 @@ window.__START_SOLAR_APP__ = function () {
                     }
                 `
             });
-            scene.add(new THREE.Mesh(new THREE.SphereGeometry(11500, 48, 32), skyMat));
+            const skyMesh = new THREE.Mesh(new THREE.SphereGeometry(SKY_SPHERE_RADIUS, 48, 32), skyMat);
+            skyMesh.renderOrder = -1000;
+            skyMesh.frustumCulled = false;
+            skyRoot.add(skyMesh);
 
             // 2. 3D 远景仙女座大星系 (M31) 与 涡状星系 (M51) — 哈勃实拍级自然柔和尘埃旋臂（告别贴纸感）
             function addDistantSpiralGalaxy(dirVec, size, tiltEuler, coreCol, armCol, dustCol) {
                 const gMat = createLogDepthShaderMaterial({
-                    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+                    transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
                     uniforms: {
                         uCoreCol: { value: new THREE.Color(coreCol) },
                         uArmCol:  { value: new THREE.Color(armCol) },
@@ -859,7 +882,9 @@ window.__START_SOLAR_APP__ = function () {
                 mesh.rotateX(tiltEuler[0]);
                 mesh.rotateY(tiltEuler[1]);
                 mesh.rotateZ(tiltEuler[2]);
-                scene.add(mesh);
+                mesh.renderOrder = -999;
+                mesh.frustumCulled = false;
+                skyRoot.add(mesh);
                 galaxyObjects.push(mesh);
             }
             addDistantSpiralGalaxy(new THREE.Vector3(-0.72, 0.42, 0.55), 1180, [1.14, 0.22, -0.45], 0xd9cbb8, 0x7a818c, 0x6b5c4f);
@@ -951,7 +976,7 @@ window.__START_SOLAR_APP__ = function () {
             starGeo.setAttribute('aPhase',   new THREE.BufferAttribute(phases, 1));
 
             const starMat = createLogDepthShaderMaterial({
-                transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: true,
+                transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, toneMapped: true,
                 uniforms: {
                     uDpr: { value: Math.min(window.devicePixelRatio || 1, 2) },
                     uTime: { value: 0 },
@@ -996,8 +1021,10 @@ window.__START_SOLAR_APP__ = function () {
             });
             const starFieldPoints = new THREE.Points(starGeo, starMat);
             starFieldPoints.userData.starMat = starMat;
+            starFieldPoints.renderOrder = -998;
+            starFieldPoints.frustumCulled = false;
             starFieldPointsRef = starFieldPoints;
-            scene.add(starFieldPoints);
+            skyRoot.add(starFieldPoints);
             galaxyObjects.push(starFieldPoints);
 
             // 5. 镜头周围环绕式暗银灰微尘视差粒子 (克制密度、亮度与尺寸，消除“白色下雪感”)
@@ -3282,20 +3309,35 @@ window.earthDebug = { earthMesh: mesh, cloudMesh, atmoMesh: atmosphereMesh, eart
                 const hField = new Float32Array(W * H);
                 for (let y = 0; y < H; y++) {
                     const v = y / (H - 1);
-                    const lat = (v - 0.5) * 2.0; // -1..1
-                    const hood = Math.exp(-Math.pow((lat + 0.78) / 0.24, 2.0)) * 0.22;
+                    const lat = (v - 0.5) * 2.0; // -1..1 (北极负向 / 南极正向)
+                    const polarNorth = Math.exp(-Math.pow((lat + 0.88) / 0.24, 2.0));
+                    const polarSouth = Math.exp(-Math.pow((lat - 0.92) / 0.20, 2.0)) * 0.28;
+                    const latGrad = Math.cos(lat * Math.PI * 0.45); // 赤道微亮、高纬柔和变暗
+                    const latBand = Math.sin(lat * 6.5) * 0.025 + Math.sin(lat * 13.0) * 0.012;
                     for (let x = 0; x < W; x++) {
                         const u = x / W;
                         const phi = u * Math.PI * 2.0;
-                        const band = Math.sin(lat * 11.0 + Math.sin(phi * 2.0 + lat * 4.0) * 0.28) * 0.5 + 0.5;
-                        const swirl = Math.sin(phi * 3.0 + lat * 7.5) * Math.cos(phi * 5.0 - lat * 9.0) * 0.5 + 0.5;
-                        const hv = 0.5 + (band - 0.5) * 0.26 + (swirl - 0.5) * 0.14;
+                        // 极柔和的大气纬向微差，不画任何假陆地或陨石坑
+                        const subtleWave = Math.sin(phi * 2.0 + lat * 3.5) * 0.012;
+                        const hv = 0.5 + latBand * 0.65 + subtleWave * 0.4;
                         hField[y * W + x] = hv;
-                        const shade = THREE.MathUtils.clamp(0.84 + (band - 0.5) * 0.18 + (swirl - 0.5) * 0.08 - hood, 0.56, 1.06);
+                        const shade = THREE.MathUtils.clamp(0.84 + latGrad * 0.14 + latBand + subtleWave - polarSouth * 0.10, 0.68, 1.03);
+                        // 橙金色浓密厚雾霾基底（卡西尼真彩可见光基调）
+                        let r = 204 * shade;
+                        let g = 146 * shade;
+                        let b = 74 * shade;
+                        // 极区暗青灰色极地雾冠（Polar Hood）
+                        const hoodMix = THREE.MathUtils.clamp(polarNorth * 0.62, 0.0, 0.62);
+                        r = r * (1.0 - hoodMix) + 92 * hoodMix;
+                        g = g * (1.0 - hoodMix) + 104 * hoodMix;
+                        b = b * (1.0 - hoodMix) + 114 * hoodMix;
+                        // 极区暗环过渡微调
+                        const collar = Math.exp(-Math.pow((lat + 0.60) / 0.11, 2.0)) * 0.09;
+                        const collarScale = 1.0 - collar;
                         const o = (y * W + x) * 4;
-                        imgA.data[o]     = Math.round(THREE.MathUtils.clamp(192 * shade, 0, 225));
-                        imgA.data[o + 1] = Math.round(THREE.MathUtils.clamp(132 * shade, 0, 170));
-                        imgA.data[o + 2] = Math.round(THREE.MathUtils.clamp(62 * shade, 0, 96));
+                        imgA.data[o]     = Math.round(THREE.MathUtils.clamp(r * collarScale, 0, 224));
+                        imgA.data[o + 1] = Math.round(THREE.MathUtils.clamp(g * collarScale, 0, 174));
+                        imgA.data[o + 2] = Math.round(THREE.MathUtils.clamp(b * collarScale, 0, 130));
                         imgA.data[o + 3] = 255;
                     }
                 }
@@ -3330,8 +3372,8 @@ window.earthDebug = { earthMesh: mesh, cloudMesh, atmoMesh: atmosphereMesh, eart
                 color: 0xffffff,
                 map: titanMaps.albedo,
                 normalMap: titanMaps.normal,
-                normalScale: new THREE.Vector2(1.1, 1.1),
-                roughness: 0.90,
+                normalScale: new THREE.Vector2(0.28, 0.28),
+                roughness: 0.94,
                 metalness: 0.0,
                 emissive: 0x000000,
                 emissiveIntensity: 0.0,
@@ -3358,15 +3400,18 @@ window.earthDebug = { earthMesh: mesh, cloudMesh, atmoMesh: atmosphereMesh, eart
                     'void main() {',
                     '    vec3 N = normalize(vN), L = normalize(-vW), V = normalize(cameraPosition - vW);',
                     '    float mu = clamp(dot(-N, V), 0.0, 1.0);',
-                    '    float envelope = exp(-pow((mu - 0.22) / 0.19, 2.0)) * smoothstep(0.0, 0.26, mu);',
-                    '    float sunWrap = smoothstep(-0.28, 0.36, dot(N, L));',
-                    '    vec3 col = mix(vec3(0.92, 0.58, 0.20), vec3(0.98, 0.72, 0.34), smoothstep(0.12, 0.42, mu));',
-                    '    vec3 haze = clamp(col * envelope * sunWrap * 0.48, vec3(0.0), vec3(0.36));',
+                    '    // 紧贴 1.048R 壳层：边缘向内单调增强至星球轮廓处（mu≈0.30），消除暗缝与独立外环感',
+                    '    float falloff = pow(clamp(mu / 0.31, 0.0, 1.0), 1.85);',
+                    '    float outerBlue = smoothstep(0.0, 0.24, mu);',
+                    '    float sunWrap = smoothstep(-0.22, 0.48, dot(N, L));',
+                    '    // 外层极薄淡蓝白色高层分离雾霾，向内柔和过渡至淡暖金色下层薄雾',
+                    '    vec3 col = mix(vec3(0.58, 0.76, 0.96), vec3(0.92, 0.66, 0.34), outerBlue * 0.55);',
+                    '    vec3 haze = clamp(col * falloff * sunWrap * 0.36, vec3(0.0), vec3(0.28));',
                     '    gl_FragColor = vec4(haze, 1.0);',
                     '}'
                 ].join('\n')
             });
-            titanGroup.add(new THREE.Mesh(new THREE.SphereGeometry(0.170, 28, 20), titanHazeMat));
+            titanGroup.add(new THREE.Mesh(new THREE.SphereGeometry(0.152, 36, 24), titanHazeMat));
             tilt.add(titanGroup);
 
             scene.add(group);
