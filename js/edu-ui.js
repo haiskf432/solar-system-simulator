@@ -506,7 +506,7 @@
         const moonNavHtml = (
             '<details class="edu-moon-nav">' +
             '  <summary class="edu-moon-nav-summary">' +
-            '    <span class="edu-moon-nav-title">天然卫星 (8)</span>' +
+            '    <span class="edu-moon-nav-title">太阳系主要卫星 (8)</span>' +
             (currentMoonShort ? '    <span class="edu-moon-nav-current">· 当前：' + escapeHtml(currentMoonShort) + '</span>' : '') +
             '  </summary>' +
             '  <div class="edu-moon-nav-groups">' +
@@ -515,7 +515,7 @@
                 '  <span class="edu-moon-nav-parent">' + escapeHtml(g.parentLabel) + '</span>' +
                 '  <div class="edu-moon-nav-pills">' +
                 g.moons.map(m => (
-                    '<button type="button" class="edu-moon-pill' + (activeBodyId === m.id ? ' active' : '') + '" data-edu-id="' + escapeHtml(m.id) + '" aria-pressed="' + (activeBodyId === m.id ? 'true' : 'false') + '">' + escapeHtml(m.label) + '</button>'
+                    '<button type="button" class="edu-moon-pill' + (activeBodyId === m.id ? ' active' : '') + '" data-edu-id="' + escapeHtml(m.id) + '" aria-pressed="' + (activeBodyId === m.id ? 'true' : 'false') + '">' + escapeHtml(m.label + ' · ' + g.parentLabel) + '</button>'
                 )).join('') +
                 '  </div>' +
                 '</div>'

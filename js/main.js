@@ -189,7 +189,7 @@ window.__START_SOLAR_APP__ = function () {
         // 2. 渲染器与 4 级金字塔 HDR 后处理管线
         // ====================================================================
         const container = document.getElementById('canvas-container');
-        let renderer, scene, camera, orthoCam, quadGeo, clock, orbit;
+        let renderer, scene, backgroundScene, camera, orthoCam, quadGeo, clock, orbit;
         let rtHDR, rtB1A, rtB1B, rtB2A, rtB2B, rtB3A, rtB3B, rtB4A, rtB4B;
         let blurScene, compositeScene, compositeMat;
         const bodies = {};
@@ -589,11 +589,20 @@ window.__START_SOLAR_APP__ = function () {
             updateSolarVolume(time,state.usePostProcessing && !!rtHDR);
             if(!state.usePostProcessing || !rtHDR) {
                 renderer.setRenderTarget(null); renderer.clear();
+                if (backgroundScene) {
+                    renderer.render(backgroundScene,camera);
+                    renderer.clearDepth();
+                }
                 renderer.render(scene,camera);
                 renderer.render(o.coronaScene,camera);
                 return;
             }
-            renderer.setRenderTarget(rtHDR); renderer.clear(); renderer.render(scene,camera);
+            renderer.setRenderTarget(rtHDR); renderer.clear();
+            if (backgroundScene) {
+                renderer.render(backgroundScene,camera);
+                renderer.clearDepth();
+            }
+            renderer.render(scene,camera);
             renderer.setRenderTarget(o.coronaRT); renderer.clear();
             renderer.render(o.coronaScene,camera);
 
@@ -659,6 +668,7 @@ window.__START_SOLAR_APP__ = function () {
             container.appendChild(renderer.domElement);
 
             scene = new THREE.Scene();
+            backgroundScene = new THREE.Scene();
             // Procedural deep-space environment -> PMREM for metallic spacecraft/ISS materials.
             try {
                 const envScene = new THREE.Scene();
@@ -686,10 +696,11 @@ window.__START_SOLAR_APP__ = function () {
         // ====================================================================
         function createStarfield() {
             // 无穷远背景星空容器：每帧同步 camera.position（仅平移不旋转），最先渲染且不写深度
+            if (!backgroundScene) backgroundScene = new THREE.Scene();
             skyRoot = new THREE.Group();
             skyRoot.name = 'infinite-sky-root';
             skyRoot.renderOrder = -1000;
-            scene.add(skyRoot);
+            backgroundScene.add(skyRoot);
 
             // 1. 电影级高精度银河天球：5层旋转 Domain-Warped FBM 星尘、有机 Great Rift 暗尘埃带、克制暗银灰/暖褐低饱和色调
             const skyMat = createLogDepthShaderMaterial({
