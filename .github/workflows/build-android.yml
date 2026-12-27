@@ -20,7 +20,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: '24'
 
       - name: Setup Java 21 (Temurin)
         uses: actions/setup-java@v4
@@ -35,7 +35,9 @@ jobs:
         run: npm run prepare:web
 
       - name: Install Capacitor CLI & Android platform
-        run: npm install --no-audit --no-fund --no-save @capacitor/core@latest @capacitor/cli@latest @capacitor/android@latest
+        run: |
+          npm install --no-audit --no-fund --no-save @capacitor/core@9 @capacitor/cli@9 @capacitor/android@9
+          node -e "const pkgs=['@capacitor/core','@capacitor/cli','@capacitor/android'].map(p=>[p,require('./node_modules/'+p+'/package.json').version]); console.log('Capacitor versions:', pkgs); const majors=new Set(pkgs.map(([,v])=>v.split('.')[0])); if(majors.size!==1){throw new Error('Capacitor major version mismatch: '+JSON.stringify(pkgs));}"
 
       - name: Add Android platform
         run: npx cap add android
