@@ -1,0 +1,17 @@
+{
+  "appId": "com.solarsystem.simulator",
+  "appName": "太阳系电影级实时物理模拟器",
+  "webDir": "dist",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": false,
+    "backgroundColor": "#000000"
+  },
+  "ios": {
+    "allowsLinkPreview": false
+  }
+}

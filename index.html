@@ -1,0 +1,733 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>太阳系电影级实时物理模拟器 — Photorealistic ISS & Volumetric v5</title><!-- [Removed inline Three.js] -->
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23050810'/%3E%3Ccircle cx='32' cy='32' r='12' fill='%23f5c56b'/%3E%3Cellipse cx='32' cy='32' rx='24' ry='8' transform='rotate(-22 32 32)' fill='none' stroke='%23d8b474' stroke-width='3' opacity='0.9'/%3E%3C/svg%3E">
+    <link rel="stylesheet" href="./css/style.css">
+    <style id="opening-cinematic-style">
+        body.opening-active .ui-layer,
+        body.opening-active #labels-layer,
+        body.opening-active #edu-time-bar,
+        body.opening-active #edu-seasons-bar {
+            opacity: 0 !important;
+            pointer-events: none !important;
+            transition: opacity 0.85s ease !important;
+        }
+        body:not(.opening-active) .ui-layer,
+        body:not(.opening-active) #labels-layer {
+            transition: opacity 0.85s ease;
+        }
+        #opening-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 40;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            pointer-events: none;
+            opacity: 0;
+            visibility: hidden;
+            transition: visibility 0.3s ease;
+            text-align: center;
+            padding: 24px;
+            background: radial-gradient(circle at center, rgba(4, 7, 14, 0.22) 0%, rgba(2, 4, 9, 0.0) 62%);
+        }
+        #opening-overlay.is-visible {
+            visibility: visible;
+        }
+        #opening-overlay .op-title {
+            font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+            font-size: clamp(28px, 4.4vw, 52px);
+            font-weight: 300;
+            letter-spacing: 0.36em;
+            text-indent: 0.36em;
+            color: rgba(246, 240, 226, 0.94);
+            text-shadow: 0 2px 24px rgba(0, 0, 0, 0.72);
+            margin: 0;
+        }
+        #opening-overlay .op-rule {
+            width: clamp(96px, 14vw, 168px);
+            height: 1px;
+            margin: 16px auto 14px;
+            background: linear-gradient(90deg, rgba(235, 200, 128, 0) 0%, rgba(235, 200, 128, 0.78) 50%, rgba(235, 200, 128, 0) 100%);
+        }
+        #opening-overlay .op-sub {
+            font-size: clamp(13px, 1.35vw, 16px);
+            font-weight: 400;
+            letter-spacing: 0.28em;
+            text-indent: 0.28em;
+            color: rgba(226, 232, 240, 0.80);
+            text-shadow: 0 1px 16px rgba(0, 0, 0, 0.78);
+            margin: 0;
+        }
+        #opening-overlay .op-hint {
+            position: fixed;
+            bottom: 34px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 11px;
+            letter-spacing: 0.16em;
+            color: rgba(203, 213, 225, 0.56);
+            text-shadow: 0 1px 8px rgba(0, 0, 0, 0.8);
+            white-space: nowrap;
+        }
+        #edu-card-body.edu-card-body {
+            flex: 1 1 auto;
+            min-height: 0;
+            overflow-y: auto;
+            overscroll-behavior: contain;
+            padding-bottom: 16px;
+            scrollbar-width: thin;
+            scrollbar-color: rgba(148, 163, 184, 0.35) rgba(15, 23, 42, 0.25);
+        }
+        #edu-card-body.edu-card-body::-webkit-scrollbar {
+            width: 5px;
+        }
+        #edu-card-body.edu-card-body::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.25);
+            border-radius: 3px;
+        }
+        #edu-card-body.edu-card-body::-webkit-scrollbar-thumb {
+            background: rgba(148, 163, 184, 0.38);
+            border-radius: 3px;
+        }
+        #edu-card-body.edu-card-body::-webkit-scrollbar-thumb:hover {
+            background: rgba(203, 213, 225, 0.55);
+        }
+
+        /* 精确隔离 touch-action：仅 WebGL 画布禁手势，UI 滚动区保留原生滚动 */
+        #canvas-container,
+        #canvas-container canvas {
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        #edu-card-body,
+        #right-panel .panel-body,
+        #more-shots-menu {
+            touch-action: pan-y;
+            -webkit-overflow-scrolling: touch;
+        }
+        #bottom-dock {
+            touch-action: pan-x;
+        }
+
+        /* 边缘容器安全区适配 */
+        #telemetry-card {
+            top: calc(14px + env(safe-area-inset-top, 0px));
+            left: calc(16px + env(safe-area-inset-left, 0px));
+        }
+        #top-right-bar {
+            top: calc(14px + env(safe-area-inset-top, 0px));
+            right: calc(16px + env(safe-area-inset-right, 0px));
+        }
+        #right-panel {
+            top: calc(60px + env(safe-area-inset-top, 0px));
+            right: calc(16px + env(safe-area-inset-right, 0px));
+        }
+        #bottom-dock {
+            bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+            max-width: calc(100vw - 24px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+        }
+        #edu-card-toggle {
+            left: calc(16px + env(safe-area-inset-left, 0px));
+        }
+        #edu-card {
+            left: calc(16px + env(safe-area-inset-left, 0px));
+        }
+        #btn-exit-cinema {
+            bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+        }
+
+        /* 竖屏提示：默认隐藏，仅移动端竖屏显示 */
+        #portrait-hint {
+            display: none;
+            position: fixed;
+            top: calc(12px + env(safe-area-inset-top, 0px));
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 60;
+            align-items: center;
+            gap: 10px;
+            padding: 8px 12px 8px 14px;
+            border-radius: 999px;
+            font-size: 12px;
+            color: #f8fafc;
+            background: rgba(15, 23, 42, 0.88);
+            border: 1px solid rgba(251, 191, 36, 0.45);
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            white-space: nowrap;
+            pointer-events: auto;
+        }
+        #portrait-hint.is-dismissed {
+            display: none !important;
+        }
+        #portrait-hint-close {
+            border: 0;
+            background: rgba(255, 255, 255, 0.12);
+            color: #e2e8f0;
+            width: 22px;
+            height: 22px;
+            border-radius: 999px;
+            line-height: 22px;
+            text-align: center;
+            font-size: 13px;
+            cursor: pointer;
+            padding: 0;
+        }
+        @media (orientation: portrait) and (max-width: 700px) and (pointer: coarse) {
+            #portrait-hint:not(.is-dismissed) {
+                display: inline-flex;
+            }
+        }
+
+        /* 触屏专属纯净模式胶囊：桌面端绝不显示 */
+        #mobilePureCapsule {
+            display: none;
+            position: fixed;
+            right: calc(12px + env(safe-area-inset-right, 0px));
+            bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+            z-index: 55;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 6px;
+            border-radius: 999px;
+            background: rgba(10, 15, 28, 0.46);
+            border: 1px solid rgba(226, 232, 240, 0.22);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            opacity: 0.46;
+            transition: opacity 0.2s ease;
+        }
+        #mobilePureCapsule:active,
+        #mobilePureCapsule:focus-within {
+            opacity: 0.92;
+        }
+        #mobilePureCapsule button {
+            border: 0;
+            background: rgba(255, 255, 255, 0.08);
+            color: rgba(248, 250, 252, 0.92);
+            font-size: 11px;
+            padding: 5px 10px;
+            border-radius: 999px;
+            white-space: nowrap;
+            cursor: pointer;
+        }
+        body.is-coarse.cinema-mode #mobilePureCapsule {
+            display: inline-flex;
+        }
+        body.is-coarse.cinema-mode #btn-exit-cinema {
+            display: none !important;
+        }
+
+        /* 纯净壁纸模式左下角极简衬线水印（仅改 opacity，节流唤醒） */
+        #pure-watermark {
+            position: fixed;
+            left: calc(20px + env(safe-area-inset-left, 0px));
+            bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+            z-index: 48;
+            font-family: "Songti SC", "STSong", "SimSun", "Noto Serif SC", Georgia, serif;
+            font-size: 12px;
+            letter-spacing: 0.14em;
+            color: rgba(235, 228, 214, 0.72);
+            text-shadow: 0 1px 10px rgba(0, 0, 0, 0.85);
+            pointer-events: none;
+            user-select: none;
+            opacity: 0;
+            visibility: hidden;
+            transition: opacity 0.65s ease;
+        }
+        body.cinema-mode #pure-watermark {
+            visibility: visible;
+        }
+
+        /* 手机横屏紧凑 HUD：严格限定 pointer: coarse，不误伤桌面压扁窗口 */
+        @media (max-width: 960px) and (pointer: coarse), (max-height: 540px) and (pointer: coarse) {
+            #telemetry-card {
+                top: calc(8px + env(safe-area-inset-top, 0px));
+                left: calc(10px + env(safe-area-inset-left, 0px));
+                padding: 7px 9px;
+                min-width: 0;
+                max-width: 196px;
+                font-size: 10px;
+            }
+            #telemetry-card .tel-header {
+                padding-bottom: 4px;
+                margin-bottom: 4px;
+            }
+            #telemetry-card .tel-sub {
+                display: none;
+            }
+            #telemetry-card .tel-title {
+                font-size: 12px;
+                margin: 0;
+            }
+            #telemetry-card .tel-grid {
+                gap: 4px;
+                margin-top: 4px;
+            }
+            #telemetry-card .tel-grid-extra {
+                display: none;
+            }
+            #telemetry-card .tel-box {
+                padding: 3px 5px;
+            }
+            #telemetry-card .tel-k {
+                font-size: 8px;
+            }
+            #telemetry-card .tel-v {
+                font-size: 10px;
+            }
+
+            #top-right-bar {
+                top: calc(8px + env(safe-area-inset-top, 0px));
+                right: calc(10px + env(safe-area-inset-right, 0px));
+                gap: 4px;
+            }
+            #top-right-bar .hud-btn {
+                padding: 5px 7px;
+                font-size: 11px;
+                min-height: 30px;
+            }
+            #top-right-bar .hide-sm {
+                display: none;
+            }
+
+            #right-panel {
+                top: calc(44px + env(safe-area-inset-top, 0px));
+                right: calc(10px + env(safe-area-inset-right, 0px));
+                bottom: calc(86px + env(safe-area-inset-bottom, 0px));
+                max-width: min(290px, 78vw);
+                max-height: calc(100vh - 134px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+            }
+
+            #bottom-dock {
+                bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+                left: 50%;
+                transform: translateX(-50%);
+                max-width: calc(100vw - 20px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+                padding: 5px 8px;
+                display: flex;
+                flex-wrap: nowrap;
+                align-items: center;
+                gap: 6px;
+                overflow-x: auto;
+                overflow-y: hidden;
+                white-space: nowrap;
+                touch-action: pan-x;
+                -webkit-overflow-scrolling: touch;
+                scrollbar-width: none;
+            }
+            #bottom-dock::-webkit-scrollbar {
+                display: none;
+            }
+            #bottom-dock .edu-demo-group {
+                display: inline-flex;
+                flex-wrap: nowrap;
+                gap: 5px;
+                flex-shrink: 0;
+            }
+            #bottom-dock .hud-btn,
+            #bottom-dock .edu-dock-sep {
+                flex-shrink: 0;
+            }
+            #bottom-dock .hud-btn {
+                padding: 5px 9px;
+                font-size: 11px;
+            }
+
+            #edu-card-toggle {
+                left: calc(10px + env(safe-area-inset-left, 0px));
+                top: auto;
+                bottom: calc(52px + env(safe-area-inset-bottom, 0px));
+                padding: 5px 9px;
+                font-size: 11px;
+            }
+            #edu-card {
+                left: calc(10px + env(safe-area-inset-left, 0px));
+                top: calc(8px + env(safe-area-inset-top, 0px));
+                bottom: calc(86px + env(safe-area-inset-bottom, 0px));
+                width: min(286px, calc(100vw - 266px));
+                max-width: calc(100vw - 20px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+                max-height: calc(100vh - 94px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+                z-index: 38;
+            }
+            #edu-card-body.edu-card-body {
+                flex: 1 1 auto;
+                min-height: 0;
+                max-height: none;
+                overscroll-behavior: contain;
+                touch-action: pan-y;
+                -webkit-overflow-scrolling: touch;
+            }
+            #edu-time-bar {
+                bottom: calc(50px + env(safe-area-inset-bottom, 0px));
+                padding: 3px 7px;
+                gap: 5px;
+                max-width: calc(100vw - 140px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+            }
+            #edu-speed-slider {
+                width: 84px;
+            }
+            #edu-time-bar .edu-tb-lbl {
+                display: none;
+            }
+            #edu-time-bar .edu-tb-btn {
+                padding: 3px 7px;
+                font-size: 10px;
+            }
+            #edu-time-bar .edu-tb-val {
+                min-width: 40px;
+                font-size: 10px;
+            }
+            #edu-time-bar .edu-scale-btn {
+                padding: 3px 6px;
+                font-size: 10px;
+            }
+            #more-shots-menu {
+                bottom: calc(86px + env(safe-area-inset-bottom, 0px));
+                max-height: calc(100vh - 134px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+                overflow-y: auto;
+                overscroll-behavior: contain;
+                -webkit-overflow-scrolling: touch;
+            }
+            #edu-seasons-bar {
+                bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+            }
+            #solar-audio-panel {
+                top: calc(44px + env(safe-area-inset-top, 0px));
+                right: calc(10px + env(safe-area-inset-right, 0px));
+                width: min(236px, calc(100vw - 20px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
+                max-height: calc(100vh - 134px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+                overflow-y: auto;
+                overscroll-behavior: contain;
+                -webkit-overflow-scrolling: touch;
+                touch-action: pan-y;
+                padding: 8px 10px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="canvas-container"></div>
+    <div id="labels-layer"></div>
+    <div id="lb-top" class="letterbox-bar"></div>
+    <div id="lb-bottom" class="letterbox-bar"></div>
+
+    <!-- 左上角遥测卡 -->
+    <aside id="telemetry-card" class="ui-layer hud-panel">
+        <div class="tel-header">
+            <div>
+                <div class="tel-sub font-mono-tech">PHOTOREALISTIC HDR · ISS V5</div>
+                <h1 class="tel-title">太阳系电影级模拟器</h1>
+            </div>
+            <div style="text-align:right">
+                <div id="fps-readout" class="font-mono-tech" style="font-size:10px;color:#34d399;">60 FPS</div>
+                <div id="scale-badge" class="font-mono-tech" style="font-size:9px;color:#fde68a;">压缩比例</div>
+            </div>
+        </div>
+        <div style="display:flex;justify-content:space-between;font-size:11px;">
+            <span style="color:#94a3b8">目标</span>
+            <span id="tel-name" style="color:#ffecd6;font-weight:600">IMAX 锚点全景</span>
+        </div>
+        <div class="tel-grid">
+            <div class="tel-box"><div class="tel-k">自动曝光 AE</div><div id="tel-ae" class="tel-v font-mono-tech" style="color:#7dd3fc">1.00×</div></div>
+            <div class="tel-box"><div id="tel-occ-label" class="tel-k">日面可见度</div><div id="tel-occ" class="tel-v font-mono-tech" style="color:#fde68a">100%</div></div>
+            <div class="tel-box tel-grid-extra"><div class="tel-k">日心距离</div><div id="tel-dist" class="tel-v font-mono-tech">0.39-30 AU</div></div>
+            <div class="tel-box tel-grid-extra"><div class="tel-k">模拟历元</div><div id="tel-epoch" class="tel-v font-mono-tech" style="color:#a7f3d0">Day 0.0</div></div>
+        </div>
+    </aside>
+
+    <!-- 右上角快捷按钮 -->
+    <div id="top-right-bar" class="ui-layer">
+        <button id="btn-toggle-labels" class="hud-btn active" title="显示或隐藏 3D 天体名称标签">🏷️ <span class="hide-sm">隐藏标签</span></button>
+        <button id="btn-audio" class="hud-btn" title="快捷键 M — 深空史诗氛围音效">🔇 <span class="hide-sm">深空音效</span></button>
+        <button id="btn-toggle-panel" class="hud-btn" title="快捷键 D — 展开/收起画质与开发者设置">⚙️ <span class="hide-sm">画质与开发者设置</span></button>
+        <button id="btn-cinema-mode" class="hud-btn" style="color:#ffecd6" title="快捷键 H">🎬 <span class="hide-sm">纯净 (H)</span></button>
+    </div>
+
+    <!-- 导演巡航电影分镜字幕条 -->
+    <div id="director-banner">
+        <span class="dir-rec-dot"></span>
+        <div>
+            <div id="director-shot-title">镜次 1/6 · 土星逆光环面低空掠过</div>
+            <div id="director-shot-sub" class="font-mono-tech">DRAG / TOUCH TO EXIT DIRECTOR MODE</div>
+        </div>
+        <div class="dir-progress-track"><div id="director-progress-fill"></div></div>
+    </div>
+
+    <button id="btn-exit-cinema" class="hud-btn hidden">✨ 退出纯净影院 (H)</button>
+    <div id="pure-watermark" aria-hidden="true">H / Esc 退出纯净模式 · Tab 切换近景/全景壁纸</div>
+
+    <!-- 右上角集中 CONFIG 调试面板 -->
+    <aside id="right-panel" class="ui-layer hud-panel right-collapsed">
+        <div class="panel-header">
+            <span>🎛️ CONFIG 电影级调试面板</span>
+            <span id="url-override-badge" class="hidden font-mono-tech" style="font-size:9px;padding:2px 6px;border-radius:6px;background:rgba(16,185,129,0.2);color:#6ee7b7;border:1px solid rgba(52,211,153,0.4);">URL 覆盖</span>
+        </div>
+        <div class="panel-body">
+            <div class="sec-title">银河系运动</div>
+            <div class="grid-3">
+                <button class="hud-btn" data-galactic-mode="standard">标准日心</button>
+                <button class="hud-btn" data-galactic-mode="spiral">银河螺旋航行</button>
+                <button class="hud-btn" data-galactic-mode="macro">银河宏观俯瞰</button>
+            </div>
+            <div class="slider-row">
+                <div class="slider-head"><span>推进速度</span><span id="val-galacticDriftSpeed" class="slider-val">0.85</span></div>
+                <input id="cfg-galacticDriftSpeed" type="range" min="0" max="3" step="0.05" value="0.85">
+            </div>
+            <div class="slider-row">
+                <div class="slider-head"><span>航行倾角 °</span><span id="val-galacticTiltDeg" class="slider-val">60.00</span></div>
+                <input id="cfg-galacticTiltDeg" type="range" min="0" max="90" step="1" value="60">
+            </div>
+            <div class="slider-row">
+                <div class="slider-head"><span>尾迹长度</span><span id="val-trailLength" class="slider-val">0.80</span></div>
+                <input id="cfg-trailLength" type="range" min="0.05" max="1" step="0.05" value="0.8">
+            </div>
+            <div class="slider-row">
+                <div class="slider-head"><span>丝带宽度</span><span id="val-trailWidth" class="slider-val">0.04</span></div>
+                <input id="cfg-trailWidth" type="range" min="0.005" max="0.25" step="0.005" value="0.045">
+            </div>
+            <div class="slider-row">
+                <div class="slider-head"><span>尾迹辉光</span><span id="val-trailGlow" class="slider-val">1.00</span></div>
+                <input id="cfg-trailGlow" type="range" min="0" max="3" step="0.05" value="1">
+            </div>
+            <label><input type="checkbox" id="cfg-showInterstellarDust"> 星际流光尘埃</label>
+            <label><input type="checkbox" id="cfg-showBowShock"> 日球层弓形激波</label>
+            <label><input type="checkbox" id="cfg-showGalacticBand"> 银河光带</label>
+            <button id="reset-galactic-trails" class="hud-btn w-full">重置轨迹</button>
+
+            <div class="sec-title">地球贴图</div>
+            <div id="earth-texture-drop" class="slider-row">
+                <div id="earth-texture-status">正在加载 NASA 地球贴图</div>
+                <label>拖入本地 8K 贴图热替换，或选择文件
+                    <input id="earth-texture-input" type="file" accept="image/*" multiple>
+                </label>
+                <small>文件名包含 day、night、cloud 或 spec</small>
+            </div>
+            <!-- 1. 视觉预设 -->
+            <div class="sec-title">1. 视觉预设 (Presets)</div>
+            <div class="grid-3">
+                <button class="vpreset-btn hud-btn active" data-vpreset="imax">IMAX 影院</button>
+                <button class="vpreset-btn hud-btn" data-vpreset="cassini">Cassini 写实</button>
+                <button class="vpreset-btn hud-btn" data-vpreset="corona">强日冕大片</button>
+                <button class="vpreset-btn hud-btn col-span-2" data-vpreset="deepspace">深空长曝光</button>
+                <button class="vpreset-btn hud-btn" style="color:#fde68a" data-vpreset="reset">恢复默认</button>
+            </div>
+
+            <!-- 2. 比例与轨道 -->
+            <div class="sec-title">2. 比例与轨道力学</div>
+            <div class="grid-2">
+                <button id="btn-scale-compressed" class="hud-btn active">压缩比例</button>
+                <button id="btn-scale-true" class="hud-btn">真实天文比例</button>
+            </div>
+            <div class="slider-row">
+                <div class="slider-head"><span>轨道速度 (orbitSpeed)</span><span id="val-orbitSpeed" class="slider-val font-mono-tech">1.00×</span></div>
+                <input id="cfg-orbitSpeed" type="range" min="-10" max="10" step="0.1" value="1.0">
+            </div>
+            <div class="grid-2">
+                <button id="btn-pause-toggle" class="hud-btn">⏸ 暂停 (Space)</button>
+                <button id="toggle-orbits" class="hud-btn">⭕ 轨道线</button>
+            </div>
+
+            <!-- 3. 相机与自动曝光 -->
+            <div class="sec-title">3. 相机、自动曝光与 ACES</div>
+            <div class="slider-row">
+                <div class="slider-head"><span>相机 FOV (fov)</span><span id="val-fov" class="slider-val font-mono-tech">38°</span></div>
+                <input id="cfg-fov" type="range" min="15" max="85" step="1" value="38">
+            </div>
+            <div class="slider-row">
+                <div class="slider-head"><span>基准曝光 (exposure)</span><span id="val-exposure" class="slider-val font-mono-tech">1.02</span></div>
+                <input id="cfg-exposure" type="range" min="0.2" max="3.5" step="0.05" value="1.02">
+            </div>
+            <button id="cfg-autoExposure" class="hud-btn active w-full" style="justify-content:space-between">
+                <span>👁️ 动态自动曝光 (autoExposure)</span>
+                <span id="ae-tag" class="font-mono-tech">ON</span>
+            </button>
+            <div class="slider-row">
+                <div class="slider-head"><span>ACES 对比 (acesContrast)</span><span id="val-acesContrast" class="slider-val font-mono-tech">1.14</span></div>
+                <input id="cfg-acesContrast" type="range" min="0.7" max="1.6" step="0.02" value="1.14">
+            </div>
+
+            <!-- 4. 4级金字塔 Bloom 与镜头光学 -->
+            <div class="sec-title">4. 4级金字塔 Bloom 与镜头光学</div>
+            <div class="slider-row">
+                <div class="slider-head"><span>Bloom 阈值</span><span id="val-bloomThreshold" class="slider-val font-mono-tech">1.05</span></div>
+                <input id="cfg-bloomThreshold" type="range" min="0.1" max="3.0" step="0.05" value="1.05">
+            </div>
+            <div class="slider-row">
+                <div class="slider-head"><span>Bloom 强度</span><span id="val-bloomStrength" class="slider-val font-mono-tech">0.40</span></div>
+                <input id="cfg-bloomStrength" type="range" min="0" max="2.5" step="0.05" value="0.40">
+            </div>
+            <div class="slider-row">
+                <div class="slider-head"><span>Bloom 半径</span><span id="val-bloomRadius" class="slider-val font-mono-tech">0.95</span></div>
+                <input id="cfg-bloomRadius" type="range" min="0.3" max="2.5" step="0.05" value="0.95">
+            </div>
+            <div class="slider-row">
+                <div class="slider-head"><span>拉丝与鬼影总强度 (flareStrength)</span><span id="val-flareStrength" class="slider-val font-mono-tech">0.42</span></div>
+                <input id="cfg-flareStrength" type="range" min="0" max="2.5" step="0.05" value="0.42">
+            </div>
+            <div class="slider-row">
+                <div class="slider-head"><span>边缘色散 (chromaticAberration)</span><span id="val-chromaticAberration" class="slider-val font-mono-tech">0.24</span></div>
+                <input id="cfg-chromaticAberration" type="range" min="0" max="1.5" step="0.05" value="0.24">
+            </div>
+            <div class="slider-row">
+                <div class="slider-head"><span>电影暗角 (vignette)</span><span id="val-vignette" class="slider-val font-mono-tech">0.34</span></div>
+                <input id="cfg-vignette" type="range" min="0" max="1.0" step="0.02" value="0.34">
+            </div>
+            <div class="slider-row">
+                <div class="slider-head"><span>胶片颗粒 (filmGrain)</span><span id="val-filmGrain" class="slider-val font-mono-tech">0.18</span></div>
+                <input id="cfg-filmGrain" type="range" min="0" max="1.0" step="0.02" value="0.18">
+            </div>
+            <button id="cfg-dither" class="hud-btn active w-full" style="justify-content:space-between">
+                <span>✨ 蓝噪声抗抖动 (dither)</span>
+                <span id="dither-tag" class="font-mono-tech">ON</span>
+            </button>
+
+            <!-- 5. 天体材质参数 -->
+            <div class="sec-title">5. 天体物理材质参数</div>
+            <div class="slider-row">
+                <div class="slider-head"><span>太阳亮度 (sunBrightness)</span><span id="val-sunBrightness" class="slider-val font-mono-tech">4.20</span></div>
+                <input id="cfg-sunBrightness" type="range" min="0.8" max="10.0" step="0.1" value="4.20">
+            </div>
+            <div class="slider-row">
+                <div class="slider-head"><span>日冕强度 (coronaIntensity)</span><span id="val-coronaIntensity" class="slider-val font-mono-tech">0.95</span></div>
+                <input id="cfg-coronaIntensity" type="range" min="0" max="3.0" step="0.05" value="0.95">
+            </div>
+            <div class="slider-row">
+                <div class="slider-head"><span>行星反照率 (planetAlbedo)</span><span id="val-planetAlbedo" class="slider-val font-mono-tech">1.00</span></div>
+                <input id="cfg-planetAlbedo" type="range" min="0.3" max="2.2" step="0.05" value="1.00">
+            </div>
+            <div class="slider-row">
+                <div class="slider-head"><span>土星环透光 (ringTranslucency)</span><span id="val-ringTranslucency" class="slider-val font-mono-tech">1.25</span></div>
+                <input id="cfg-ringTranslucency" type="range" min="0" max="3.0" step="0.05" value="1.25">
+            </div>
+
+            <div class="slider-row">
+                <div class="slider-head"><span>日冕范围 (coronaScale)</span><span id="val-coronaScale" class="slider-val font-mono-tech">3.30</span></div>
+                <input id="cfg-coronaScale" type="range" min="2.0" max="3.5" step="0.05" value="3.30">
+            </div>
+            <div class="slider-row">
+                <div class="slider-head"><span>日冕流速 (coronaFlowSpeed)</span><span id="val-coronaFlowSpeed" class="slider-val font-mono-tech">0.18</span></div>
+                <input id="cfg-coronaFlowSpeed" type="range" min="0" max="1" step="0.01" value="0.18">
+            </div>
+            <div class="slider-row">
+                <div class="slider-head"><span>遮挡光束 (godRaysIntensity)</span><span id="val-godRaysIntensity" class="slider-val font-mono-tech">0.22</span></div>
+                <input id="cfg-godRaysIntensity" type="range" min="0" max="2" step="0.05" value="0.22">
+            </div>
+            <div class="slider-row">
+                <div class="slider-head"><span>水平拉丝 (anamorphicIntensity)</span><span id="val-anamorphicIntensity" class="slider-val font-mono-tech">0.25</span></div>
+                <input id="cfg-anamorphicIntensity" type="range" min="0" max="2" step="0.05" value="0.25">
+            </div>
+            <div class="slider-row">
+                <div class="slider-head"><span>镜头鬼影 (ghostingIntensity)</span><span id="val-ghostingIntensity" class="slider-val font-mono-tech">0.20</span></div>
+                <input id="cfg-ghostingIntensity" type="range" min="0" max="2" step="0.05" value="0.20">
+            </div>
+
+            <!-- 6. 场景辅助与对比链接 -->
+            <div class="sec-title">6. 场景辅助与对比导出</div>
+            <div class="grid-2">
+                <button id="toggle-anchor" class="hud-btn active">🛰️ 探测器锚点</button>
+                <button id="toggle-labels" class="hud-btn active">🏷️ 天体标签</button>
+                <button id="toggle-dust" class="hud-btn active">✨ 视差微尘</button>
+                <button id="toggle-letterbox" class="hud-btn">🎞️ 2.39遮幅</button>
+            </div>
+            <button id="toggle-drift" class="hud-btn active w-full" style="justify-content:space-between">
+                <span>🎥 镜头缓动漂移 (gentleDrift)</span>
+                <span id="drift-tag" class="font-mono-tech">ON</span>
+            </button>
+            <button id="btn-copy-link" class="hud-btn w-full" style="color:#ffecd6;border-color:rgba(252,211,77,0.45)">🔗 复制对比链接 (含机位)</button>
+            <button id="btn-reset-cam" class="hud-btn w-full">↺ 重置当前机位</button>
+            <div style="margin-top:8px;padding-top:6px;border-top:1px solid rgba(255,255,255,0.08);font-size:11px;line-height:1.45;color:rgba(203,213,225,0.58);text-align:center;">
+                纹理素材参考 NASA Visible Earth / Solar System Scope (CC BY 4.0)
+            </div>
+        </div>
+    </aside>
+
+    <!-- 底部电影级运镜预设坞（单排核心演示 + 更多镜头弹出菜单） -->
+    <footer id="bottom-dock" class="ui-layer hud-panel">
+        <div id="edu-demo-group" class="edu-demo-group" role="group" aria-label="一键天文演示">
+            <button type="button" class="edu-demo-btn hud-btn" data-demo="eclipse" aria-pressed="false" title="自动将日、地、月对齐成一线，切至月球本影边缘观察日全食与日冕">🌑 日全食与贝利珠</button>
+            <button type="button" class="edu-demo-btn hud-btn" data-demo="seasons" aria-pressed="false" title="聚焦地球并展示 3D 地轴参考线、黄道面网格与 23.44° 黄赤交角">🌍 四季与黄赤交角</button>
+            <button type="button" class="edu-demo-btn hud-btn" data-demo="iss" aria-pressed="false" title="相机平滑贴近并跟随国际空间站绕地球低轨巡航">🛸 空间站低轨巡航</button>
+            <button type="button" class="edu-demo-btn hud-btn" data-demo="overview" aria-pressed="false" title="平滑拉远至斜上方全景，完整展示八大行星轨道">🌌 太阳系全景俯瞰</button>
+        </div>
+        <span class="edu-dock-sep" aria-hidden="true"></span>
+        <button id="btn-more-shots" class="hud-btn" type="button" aria-expanded="false" aria-controls="more-shots-menu" title="展开更多机位与导演巡航">更多镜头 ▲</button>
+    </footer>
+
+    <!-- 「更多镜头 ▲」弹出菜单（收纳旧机位预设与导演巡航，已移除重复的日蚀钻石环） -->
+    <div id="more-shots-menu" class="ui-layer hud-panel hidden" role="menu" aria-label="更多镜头与机位预设">
+        <div class="more-shots-sec">特殊运镜与银河视角</div>
+        <div class="more-shots-grid">
+            <button id="btn-director" class="hud-btn" role="menuitem" title="自动循环播放 6 组 12 秒电影分镜">🎥 导演巡航</button>
+            <button id="btn-replay-opening" class="hud-btn" role="menuitem" title="重播深空飞入开场运镜">✨ 重播开场</button>
+            <button id="galactic-side-shot" class="hud-btn" role="menuitem">螺旋航行侧追</button>
+            <button id="galactic-macro-shot" class="hud-btn" role="menuitem">猎户臂宏观俯瞰</button>
+        </div>
+        <div class="more-shots-sec">经典天体机位</div>
+        <div class="more-shots-grid">
+            <button class="preset-btn hud-btn active" role="menuitem" data-preset="imax">🎬 IMAX 低角</button>
+            <button class="preset-btn hud-btn" role="menuitem" data-preset="probe">🛰️ 探测器特写</button>
+            <button class="preset-btn hud-btn" role="menuitem" data-preset="sun">☀️ 太阳日冕</button>
+            <button class="preset-btn hud-btn" role="menuitem" data-preset="earth">🌍 地球极光</button>
+            <button class="preset-btn hud-btn" role="menuitem" data-preset="iss">🛸 空间站</button>
+            <button class="preset-btn hud-btn" role="menuitem" data-preset="jupiter">🟠 木卫凌日</button>
+            <button class="preset-btn hud-btn" role="menuitem" data-preset="saturn">🪐 土星环光</button>
+            <button class="preset-btn hud-btn" role="menuitem" data-preset="comet">☄️ 哈雷彗星伴飞</button>
+            <button class="preset-btn hud-btn" role="menuitem" data-preset="uranus">🧊 侧躺天王星</button>
+        </div>
+        <div class="more-shots-sec">人造探测器图鉴</div>
+        <div class="more-shots-grid">
+            <button class="probe-btn hud-btn" role="menuitem" data-probe="parker">☀️ 帕克太阳探测器</button>
+            <button class="probe-btn hud-btn" role="menuitem" data-probe="jwst">🔭 韦布望远镜</button>
+            <button class="probe-btn hud-btn" role="menuitem" data-probe="queqiao2">📡 鹊桥二号</button>
+            <button class="probe-btn hud-btn" role="menuitem" data-probe="tianwen1">🔴 天问一号</button>
+            <button class="probe-btn hud-btn" role="menuitem" data-probe="juno">🪐 朱诺号</button>
+        </div>
+    </div>
+
+    <div id="toast" class="hud-panel">提示</div>
+
+    <div id="portrait-hint" role="status" aria-live="polite">
+        <span>请横屏体验电影级太阳系全景</span>
+        <button id="portrait-hint-close" type="button" aria-label="关闭提示">×</button>
+    </div>
+
+    <div id="opening-overlay" aria-hidden="true">
+        <h1 class="op-title">SOLAR SYSTEM</h1>
+        <div class="op-rule"></div>
+        <p class="op-sub">太阳系电影级实时物理模拟器</p>
+        <div class="op-hint">移动或点击屏幕可跳过</div>
+    </div>
+
+    
+    <div id="galactic-badge" style="display:none;position:fixed;top:65px;left:18px;pointer-events:none;background:#101923cc;color:#d9e8ff;padding:10px;border-radius:8px;z-index:8">
+        猎户臂 · 距银心约 2.6 万光年<br>一银河年约 2.25–2.5 亿年 · 时间加速演示
+    </div>
+    <div id="galactic-marker" style="display:none;position:fixed;pointer-events:none;color:#ffe2a3;font-size:12px;z-index:8;transform:translate(8px,-18px)">太阳系</div>
+    <script src="./libs/three.min.js"></script>
+    <script src="./libs/GLTFLoader.js"></script>
+    <script src="./js/planets-data.js"></script>
+    <script src="./js/edu-ui.js"></script>
+    <script src="./js/textures.js"></script>
+<script src="./js/shaders.js"></script>
+<script src="./js/probes.js"></script>
+<script src="./js/effects.js"></script>
+<script src="./js/opening-audio.js"></script>
+<script src="./js/opening-scenes.js"></script>
+<script src="./js/opening-powers.js"></script>
+<script src="./js/main.js"></script>
+    <script>
+        window.__THREE_READY__ = (typeof THREE !== 'undefined');
+        if (window.__THREE_READY__ && typeof window.__START_SOLAR_APP__ === 'function') {
+            window.__START_SOLAR_APP__();
+        }
+    </script>
+</body>
+</html>

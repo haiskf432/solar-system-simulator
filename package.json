@@ -1,0 +1,15 @@
+{
+  "name": "solar-system-simulator",
+  "version": "1.0.0",
+  "private": true,
+  "description": "太阳系电影级实时物理模拟器 — Tauri v2 Windows 桌面端打包配置",
+  "author": "无名",
+  "scripts": {
+    "prepare:web": "node scripts/prepare-web.js",
+    "tauri": "tauri",
+    "tauri:build": "npm run prepare:web && tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}

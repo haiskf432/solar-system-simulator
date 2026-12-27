@@ -1,0 +1,16 @@
+[package]
+name = "solar-system-simulator"
+version = "1.0.0"
+description = "太阳系电影级实时物理模拟器"
+authors = ["无名"]
+edition = "2021"
+
+[lib]
+name = "solar_system_simulator_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }

@@ -1,0 +1,19 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+src-tauri/target/
+android/
+ios/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+
+# Ensure opening media assets are always tracked
+!assets/opening/
+!assets/opening/intro.mp4
+!assets/opening/intro-bgm.mp3

@@ -1,0 +1,81 @@
+name: Build Android APK (Capacitor)
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Setup Java 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install base npm dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Prepare static web assets (dist/)
+        run: npm run prepare:web
+
+      - name: Install Capacitor CLI & Android platform
+        run: npm install --no-audit --no-fund --no-save @capacitor/core@latest @capacitor/cli@latest @capacitor/android@latest
+
+      - name: Add Android platform
+        run: npx cap add android
+
+      - name: Configure landscape orientation and hardware acceleration
+        run: |
+          python3 - <<'EOF'
+          import pathlib, re
+          manifest = pathlib.Path("android/app/src/main/AndroidManifest.xml")
+          text = manifest.read_text(encoding="utf-8")
+          if 'android:hardwareAccelerated=' not in text:
+              text = text.replace('<application', '<application android:hardwareAccelerated="true"', 1)
+          if 'android:screenOrientation=' not in text:
+              text = re.sub(
+                  r'(<activity[^>]*android:name="\.MainActivity")',
+                  r'\1 android:screenOrientation="sensorLandscape"',
+                  text,
+                  count=1
+              )
+          manifest.write_text(text, encoding="utf-8")
+          EOF
+
+      - name: Sync web assets to Android project
+        run: npx cap sync android
+
+      - name: Verify opening media assets are bundled
+        run: |
+          test -f android/app/src/main/assets/public/assets/opening/intro.mp4
+          test -f android/app/src/main/assets/public/assets/opening/intro-bgm.mp3
+          ls -lh android/app/src/main/assets/public/assets/opening/
+
+      - name: Build Debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Upload Android APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: solar-system-simulator-android-apk
+          if-no-files-found: error
+          path: android/app/build/outputs/apk/debug/*.apk

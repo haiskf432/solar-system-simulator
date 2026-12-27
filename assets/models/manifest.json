@@ -1,0 +1,49 @@
+{
+  "iss": {
+    "file": "iss.glb",
+    "bytes": 476992,
+    "mb": 0.455,
+    "source_path": "3D Models/International Space Station (ISS) (B)/International Space Station (ISS) (B).glb",
+    "source_url": "https://raw.githubusercontent.com/nasa/NASA-3D-Resources/master/3D%20Models/International%20Space%20Station%20%28ISS%29%20%28B%29/International%20Space%20Station%20%28ISS%29%20%28B%29.glb"
+  },
+  "jwst": {
+    "file": "jwst.glb",
+    "bytes": 1004248,
+    "mb": 0.958,
+    "source_path": "3D Models/James Webb Space Telescope (B)/James Webb Space Telescope (B).glb",
+    "source_url": "https://raw.githubusercontent.com/nasa/NASA-3D-Resources/master/3D%20Models/James%20Webb%20Space%20Telescope%20%28B%29/James%20Webb%20Space%20Telescope%20%28B%29.glb"
+  },
+  "juno": {
+    "file": "juno.glb",
+    "bytes": 262360,
+    "mb": 0.25,
+    "source_path": "3D Models/Juno (B)/Juno (B).glb",
+    "source_url": "https://raw.githubusercontent.com/nasa/NASA-3D-Resources/master/3D%20Models/Juno%20%28B%29/Juno%20%28B%29.glb"
+  },
+  "parker": {
+    "file": "parker.glb",
+    "bytes": 443572,
+    "mb": 0.423,
+    "source_path": "3D Models/Parker Solar Probe/Parker Solar Probe.glb",
+    "source_url": "https://raw.githubusercontent.com/nasa/NASA-3D-Resources/master/3D%20Models/Parker%20Solar%20Probe/Parker%20Solar%20Probe.glb"
+  },
+  "phobos": {
+    "file": "phobos.glb",
+    "bytes": 3855016,
+    "mb": 3.676,
+    "source_url": "https://assets.science.nasa.gov/content/dam/science/psd/mars/resources/gltf_files/24878_Phobos_1_1000.glb"
+  },
+  "deimos": {
+    "file": "deimos.glb",
+    "bytes": 1600012,
+    "mb": 1.526,
+    "source_url": "https://assets.science.nasa.gov/content/dam/science/psd/mars/resources/gltf_files/24879_Deimos_1_1000.glb"
+  },
+  "halley_nucleus": {
+    "file": "halley_nucleus.glb",
+    "bytes": 5369372,
+    "mb": 5.121,
+    "source_path": "Physicslibrary/Threejs-WebXR-67P:examples/models/67P.glb",
+    "source_url": "https://raw.githubusercontent.com/Physicslibrary/Threejs-WebXR-67P/master/examples/models/67P.glb"
+  }
+}
